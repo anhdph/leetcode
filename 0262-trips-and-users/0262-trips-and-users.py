@@ -2,29 +2,25 @@ import pandas as pd
 
 def trips_and_users(trips: pd.DataFrame, users: pd.DataFrame) -> pd.DataFrame:
 
-    banned_users = users['users_id'][
-        (users['banned'] == 'Yes')
-    ]
+    df = trips[
+        (trips['client_id'].isin(users['users_id'][users['banned'] == 'No'])) &
+        (trips['driver_id'].isin(users['users_id'][users['banned'] == 'No'])) &
+        (trips['request_at'].between("2013-10-01", "2013-10-03"))
+    ][['request_at', 'status']]
 
-    trips = trips[
-        (trips['request_at'].between('2013-10-01', '2013-10-03')) &
-        (~trips['client_id'].isin(banned_users)) &
-        (~trips['driver_id'].isin(banned_users))
-    ]
-    
-    cancelled = (
-        trips.groupby('request_at')
-        .agg(
-            total = ('status', 'size'),
-            cancelled = ('status', lambda x: (x != 'completed').sum())
-        ).reset_index()
-    )
+    total = df.groupby('request_at').count().reset_index()
+    cancelled = df[df['status'].str.contains('cancelled')].groupby('request_at').count().reset_index()
 
-    cancelled['rate'] = (
-        cancelled['cancelled'] / cancelled['total']
-    ).round(2)
+    result = pd.merge(
+        total,
+        cancelled,
+        on='request_at',
+        how='outer'
+    ).fillna(0)
 
-    return cancelled[['request_at', 'rate']].rename(
-        columns={'request_at': 'Day',
-        'rate': 'Cancellation Rate'}
-    )
+    result['rate'] = (result['status_y'] / result['status_x']).round(2)
+
+    result = result[['request_at', 'rate']]
+    result.columns = ['Day', 'Cancellation Rate']
+
+    return result
