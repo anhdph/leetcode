@@ -8,19 +8,17 @@ def trips_and_users(trips: pd.DataFrame, users: pd.DataFrame) -> pd.DataFrame:
         (trips['request_at'].between("2013-10-01", "2013-10-03"))
     ][['request_at', 'status']]
 
-    total = df.groupby('request_at').count().reset_index()
-    cancelled = df[df['status'].str.contains('cancelled')].groupby('request_at').count().reset_index()
+    df = df.groupby('request_at').agg(
+        total=('status', 'count'),
+        cancelled=(
+            'status',
+            lambda x: x.str.contains('cancelled').sum()
+        )
+    ).reset_index()
 
-    result = pd.merge(
-        total,
-        cancelled,
-        on='request_at',
-        how='outer'
-    ).fillna(0)
+    df['rate'] = (df['cancelled'] / df['total']).round(2)
 
-    result['rate'] = (result['status_y'] / result['status_x']).round(2)
+    df = df[['request_at', 'rate']]
+    df.columns = ['Day', 'Cancellation Rate']
 
-    result = result[['request_at', 'rate']]
-    result.columns = ['Day', 'Cancellation Rate']
-
-    return result
+    return df
